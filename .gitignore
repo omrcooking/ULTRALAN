@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/
+Installer/bin/
+Installer/obj/
+.vs/
+*.user
+*.suo
