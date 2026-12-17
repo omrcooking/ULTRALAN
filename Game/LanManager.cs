@@ -58,11 +58,21 @@ namespace ULTRALAN.Game
 
             if (Network.IsRunning)
             {
-                UpdateLocalPlayerScene(GetCurrentSceneName());
+                string currentScene = GetCurrentSceneName();
+                UpdateLocalPlayerScene(currentScene);
+                if (Network.IsHost && SyncScenes && !IsApplyingRemoteSceneChange && currentScene != "Main Menu")
+                {
+                    Network.SendReliable(PacketCodec.WriteSceneChange(currentScene));
+                }
                 foreach (var av in Avatars.Values)
                 {
-                    if (av != null && !av.HasRealModel)
-                        av.TryAttachRealModel();
+                    if (av != null)
+                    {
+                        if (!av.HasRealModel)
+                            av.TryAttachRealModel();
+                        if (Players.TryGetValue(av.PlayerId, out var pinfo))
+                            av.IsSameScene = string.IsNullOrEmpty(pinfo.SceneName) || pinfo.SceneName == currentScene;
+                    }
                 }
             }
         }
@@ -392,6 +402,8 @@ namespace ULTRALAN.Game
                 {
                     byte count = br.ReadByte();
                     var seen = new HashSet<byte>();
+                    string localScene = GetCurrentSceneName();
+                    string hostSceneFromList = null;
                     for (int i = 0; i < count; i++)
                     {
                         var p = new PlayerInfo
@@ -403,11 +415,21 @@ namespace ULTRALAN.Game
                         };
                         Players[p.Id] = p;
                         seen.Add(p.Id);
-                        if (p.Id != Network.LocalPlayerId) EnsureAvatar(p);
+                        if (p.IsHost) hostSceneFromList = p.SceneName;
+                        if (p.Id != Network.LocalPlayerId)
+                        {
+                            var av = EnsureAvatar(p);
+                            av.IsSameScene = string.IsNullOrEmpty(p.SceneName) || p.SceneName == localScene;
+                        }
                     }
                     foreach (var existingId in Avatars.Keys.ToList())
                     {
                         if (!seen.Contains(existingId)) RemoveAvatar(existingId);
+                    }
+                    if (!Network.IsHost && SyncScenes && !string.IsNullOrEmpty(hostSceneFromList) &&
+                        hostSceneFromList != "Main Menu" && hostSceneFromList != localScene)
+                    {
+                        LoadSceneFromHost(hostSceneFromList);
                     }
                     break;
                 }

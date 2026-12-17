@@ -19,6 +19,7 @@ namespace ULTRALAN.Game
         public bool IsDead { get; private set; }
         public bool HasReceivedState { get; private set; }
         public bool HasRealModel { get; private set; }
+        public bool IsSameScene { get; set; } = true;
 
         private Vector3 _targetPos;
         private Vector3 _velocity;
@@ -191,6 +192,27 @@ namespace ULTRALAN.Game
                 }
 
                 HasRealModel = true;
+
+                // Adjust NameTag above V2's head and resize PvP hitbox to match real V2 model
+                if (_nameTag != null)
+                {
+                    float topY = 3.6f;
+                    foreach (var r in _realModelRoot.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r != null && r.bounds.size.y > 0.2f)
+                            topY = Mathf.Max(topY, (r.bounds.max.y - transform.position.y) + 0.45f);
+                    }
+                    _nameTag.transform.localPosition = new Vector3(0f, Mathf.Clamp(topY, 3.2f, 4.5f), 0f);
+                }
+
+                var cap = GetComponent<CapsuleCollider>();
+                if (cap != null)
+                {
+                    cap.center = new Vector3(0f, 1.5f, 0f);
+                    cap.height = 3.0f;
+                    cap.radius = 0.65f;
+                }
+
                 Plugin.Log?.LogInfo($"Attached real 3D V2 model for player #{PlayerId} ({PlayerName}).");
                 return true;
             }
@@ -350,11 +372,17 @@ namespace ULTRALAN.Game
 
             if (_bodyRoot != null)
             {
-                _bodyRoot.gameObject.SetActive(!IsDead);
+                bool visible = !IsDead && IsSameScene;
+                _bodyRoot.gameObject.SetActive(visible);
                 // Crouch/slide visual tilt (subtle on real model, stronger on fallback)
                 float slideY = HasRealModel ? 0.72f : 0.55f;
                 Vector3 targetScale = _isSliding ? new Vector3(1f, slideY, 1f) : Vector3.one;
                 _bodyRoot.localScale = Vector3.Lerp(_bodyRoot.localScale, targetScale, Time.deltaTime * 16f);
+            }
+
+            if (_nameTag != null)
+            {
+                _nameTag.gameObject.SetActive(IsSameScene);
             }
 
             if (HasRealModel && _animator != null && !IsDead)
