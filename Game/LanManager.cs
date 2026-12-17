@@ -29,6 +29,10 @@ namespace ULTRALAN.Game
         private int _stateSendCounter;
         private const float StateSendInterval = 1f / 30f; // 30 Hz
 
+        private string _lastKnownScene = "";
+        private string _targetHostScene = "";
+        private float _nextSceneLoadRetryTime;
+
         // Chat
         private bool _chatOpen;
         private string _chatInput = "";
@@ -162,6 +166,8 @@ namespace ULTRALAN.Game
 
             if (!Network.IsRunning) return;
 
+            CheckSceneSync();
+
             // Send local player state at 30 Hz
             _stateSendTimer += Time.unscaledDeltaTime;
             if (_stateSendTimer >= StateSendInterval)
@@ -180,6 +186,41 @@ namespace ULTRALAN.Game
             {
                 if (Input.GetKeyDown(KeyCode.Escape))
                     CloseChat();
+            }
+        }
+
+        private void CheckSceneSync()
+        {
+            string cur = GetCurrentSceneName();
+            if (cur != _lastKnownScene)
+            {
+                _lastKnownScene = cur;
+                UpdateLocalPlayerScene(cur);
+                if (Network.IsHost && SyncScenes && !IsApplyingRemoteSceneChange && cur != "Main Menu")
+                {
+                    BroadcastSceneChange(cur);
+                }
+                foreach (var av in Avatars.Values)
+                {
+                    if (av != null)
+                    {
+                        if (!av.HasRealModel)
+                            av.TryAttachRealModel();
+                        if (Players.TryGetValue(av.PlayerId, out var pinfo))
+                            av.IsSameScene = string.IsNullOrEmpty(pinfo.SceneName) || pinfo.SceneName == cur;
+                    }
+                }
+            }
+
+            if (!Network.IsHost && SyncScenes && !IsApplyingRemoteSceneChange &&
+                !string.IsNullOrEmpty(_targetHostScene) &&
+                _targetHostScene != "Main Menu" &&
+                _targetHostScene != cur &&
+                string.IsNullOrEmpty(SceneHelper.PendingScene) &&
+                Time.unscaledTime >= _nextSceneLoadRetryTime)
+            {
+                _nextSceneLoadRetryTime = Time.unscaledTime + 3.0f;
+                LoadSceneFromHost(_targetHostScene);
             }
         }
 
@@ -218,9 +259,12 @@ namespace ULTRALAN.Game
             if (nm == null || Network.LocalPlayerId == 0) return;
 
             var cc = nm.cc != null ? nm.cc : CameraController.Instance;
-            float rotY = nm.transform.eulerAngles.y;
+            float rotY = cc != null ? cc.rotationY : nm.transform.eulerAngles.y;
             float pitchX = cc != null ? cc.rotationX : 0f;
             Vector3 vel = nm.rb != null ? nm.rb.velocity : Vector3.zero;
+            Vector3 feetPos = nm.playerCollider != null
+                ? new Vector3(nm.transform.position.x, nm.playerCollider.bounds.min.y, nm.transform.position.z)
+                : nm.transform.position;
 
             byte flags = 0;
             if (nm.sliding) flags |= 1;
@@ -235,9 +279,9 @@ namespace ULTRALAN.Game
             var state = new PlayerStateData
             {
                 PlayerId = Network.LocalPlayerId,
-                PosX = nm.transform.position.x,
-                PosY = nm.transform.position.y,
-                PosZ = nm.transform.position.z,
+                PosX = feetPos.x,
+                PosY = feetPos.y,
+                PosZ = feetPos.z,
                 RotY = rotY,
                 PitchX = pitchX,
                 VelX = vel.x,
@@ -379,9 +423,14 @@ namespace ULTRALAN.Game
 
                     AddChatLine($"[LAN] Connected as #{assignedId}!");
 
-                    if (SyncScenes && !string.IsNullOrEmpty(hostScene) && hostScene != "Main Menu" && hostScene != GetCurrentSceneName())
+                    if (SyncScenes && !string.IsNullOrEmpty(hostScene) && hostScene != "Main Menu")
                     {
-                        LoadSceneFromHost(hostScene);
+                        _targetHostScene = hostScene;
+                        if (hostScene != GetCurrentSceneName())
+                        {
+                            _nextSceneLoadRetryTime = Time.unscaledTime + 3.0f;
+                            LoadSceneFromHost(hostScene);
+                        }
                     }
                     break;
                 }
@@ -426,10 +475,9 @@ namespace ULTRALAN.Game
                     {
                         if (!seen.Contains(existingId)) RemoveAvatar(existingId);
                     }
-                    if (!Network.IsHost && SyncScenes && !string.IsNullOrEmpty(hostSceneFromList) &&
-                        hostSceneFromList != "Main Menu" && hostSceneFromList != localScene)
+                    if (!Network.IsHost && SyncScenes && !string.IsNullOrEmpty(hostSceneFromList) && hostSceneFromList != "Main Menu")
                     {
-                        LoadSceneFromHost(hostSceneFromList);
+                        _targetHostScene = hostSceneFromList;
                     }
                     break;
                 }
@@ -451,9 +499,14 @@ namespace ULTRALAN.Game
                 {
                     if (Network.IsHost) break;
                     string scene = br.ReadString();
-                    if (SyncScenes && !string.IsNullOrEmpty(scene) && scene != GetCurrentSceneName())
+                    if (SyncScenes && !string.IsNullOrEmpty(scene) && scene != "Main Menu")
                     {
-                        LoadSceneFromHost(scene);
+                        _targetHostScene = scene;
+                        if (scene != GetCurrentSceneName())
+                        {
+                            _nextSceneLoadRetryTime = Time.unscaledTime + 3.0f;
+                            LoadSceneFromHost(scene);
+                        }
                     }
                     break;
                 }

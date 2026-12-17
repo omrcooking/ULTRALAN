@@ -19,6 +19,21 @@ namespace ULTRALAN.Game
         }
     }
 
+    [HarmonyPatch(typeof(SceneHelper), nameof(SceneHelper.LoadSceneAsync))]
+    public static class SceneLoadAsyncSyncPatch
+    {
+        private static void Prefix(string sceneName)
+        {
+            var mgr = LanManager.Instance;
+            if (mgr == null || !mgr.Network.IsRunning) return;
+            if (mgr.IsApplyingRemoteSceneChange) return;
+            if (mgr.Network.IsHost && mgr.SyncScenes)
+            {
+                mgr.BroadcastSceneChange(sceneName);
+            }
+        }
+    }
+
     [HarmonyPatch(typeof(EnemyIdentifier), nameof(EnemyIdentifier.SimpleDamage))]
     public static class EnemySimpleDamagePatch
     {

@@ -374,10 +374,15 @@ namespace ULTRALAN.Game
             {
                 bool visible = !IsDead && IsSameScene;
                 _bodyRoot.gameObject.SetActive(visible);
-                // Crouch/slide visual tilt (subtle on real model, stronger on fallback)
-                float slideY = HasRealModel ? 0.72f : 0.55f;
-                Vector3 targetScale = _isSliding ? new Vector3(1f, slideY, 1f) : Vector3.one;
-                _bodyRoot.localScale = Vector3.Lerp(_bodyRoot.localScale, targetScale, Time.deltaTime * 16f);
+                if (!HasRealModel)
+                {
+                    Vector3 targetScale = _isSliding ? new Vector3(1f, 0.55f, 1f) : Vector3.one;
+                    _bodyRoot.localScale = Vector3.Lerp(_bodyRoot.localScale, targetScale, Time.deltaTime * 16f);
+                }
+                else
+                {
+                    _bodyRoot.localScale = Vector3.one;
+                }
             }
 
             if (_nameTag != null)
@@ -385,10 +390,14 @@ namespace ULTRALAN.Game
                 _nameTag.gameObject.SetActive(IsSameScene);
             }
 
-            if (HasRealModel && _animator != null && !IsDead)
+            if (HasRealModel && _animator != null && !IsDead && IsSameScene)
             {
-                float horizSpeed = new Vector2(_velocity.x, _velocity.z).magnitude;
-                SetAnimBool("Running", horizSpeed > 0.35f && !_isSliding && _isGrounded);
+                Vector3 localVel = transform.InverseTransformDirection(_velocity);
+                float horizSpeed = new Vector2(localVel.x, localVel.z).magnitude;
+                bool moving = horizSpeed > 0.35f && !_isSliding && _isGrounded;
+                SetAnimBool("Running", moving);
+                SetAnimBool("RunningBack", moving && localVel.z < -0.35f);
+                SetAnimBool("RunningLeft", moving && localVel.x < -0.35f);
                 SetAnimBool("Sliding", _isSliding);
                 SetAnimBool("InAir", !_isGrounded);
                 SetAnimBool("Falling", !_isGrounded && _velocity.y < -1.0f);
