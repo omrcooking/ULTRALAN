@@ -10,7 +10,7 @@ namespace ULTRALAN
     {
         public const string PluginGuid = "com.ultralan.multiplayer";
         public const string PluginName = "ULTRALAN";
-        public const string PluginVersion = "1.0.0";
+        public const string PluginVersion = "1.1.0";
 
         internal static ManualLogSource Log;
         private static Harmony _harmony;

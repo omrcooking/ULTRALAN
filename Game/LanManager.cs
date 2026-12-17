@@ -26,6 +26,7 @@ namespace ULTRALAN.Game
         public bool IsApplyingRemoteEnemyDamage { get; private set; }
 
         private float _stateSendTimer;
+        private int _stateSendCounter;
         private const float StateSendInterval = 1f / 30f; // 30 Hz
 
         // Chat
@@ -58,6 +59,11 @@ namespace ULTRALAN.Game
             if (Network.IsRunning)
             {
                 UpdateLocalPlayerScene(GetCurrentSceneName());
+                foreach (var av in Avatars.Values)
+                {
+                    if (av != null && !av.HasRealModel)
+                        av.TryAttachRealModel();
+                }
             }
         }
 
@@ -233,7 +239,16 @@ namespace ULTRALAN.Game
                 WeaponVar = varIdx
             };
 
-            Network.SendUnreliable(PacketCodec.WritePlayerState(state));
+            byte[] stateBytes = PacketCodec.WritePlayerState(state);
+            Network.SendUnreliable(stateBytes);
+
+            // Reliable heartbeat every ~0.5s so position/visibility never stays stuck if unreliable UDP drops
+            _stateSendCounter++;
+            if (_stateSendCounter >= 15)
+            {
+                _stateSendCounter = 0;
+                Network.SendReliable(stateBytes);
+            }
         }
 
         private void HandleLocalWeaponFireCheck()
@@ -594,7 +609,10 @@ namespace ULTRALAN.Game
                 foreach (var p in Players.Values)
                 {
                     string role = p.IsHost ? "[HOST]" : $"[#{p.Id}]";
-                    GUI.Label(new Rect(Screen.width * 0.5f - 165, y, 330, 22), $"{role} {p.Name}  —  {p.SceneName}");
+                    string syncTag = p.Id == Network.LocalPlayerId
+                        ? "[YOU]"
+                        : (Avatars.TryGetValue(p.Id, out var av) && av != null && av.HasReceivedState ? $"[HP:{av.Hp}]" : "[WAIT]");
+                    GUI.Label(new Rect(Screen.width * 0.5f - 165, y, 330, 22), $"{role} {p.Name} {syncTag} — {p.SceneName}");
                     y += 24;
                 }
             }

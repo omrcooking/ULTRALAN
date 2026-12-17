@@ -518,7 +518,8 @@ namespace ULTRALAN.Net
             if (isReliable)
             {
                 if (pktType == PacketType.WeaponFire || pktType == PacketType.PlayerDamage ||
-                    pktType == PacketType.EnemyDamage || pktType == PacketType.ChatMessage)
+                    pktType == PacketType.EnemyDamage || pktType == PacketType.ChatMessage ||
+                    pktType == PacketType.PlayerState)
                 {
                     foreach (var kv in _clients)
                     {
